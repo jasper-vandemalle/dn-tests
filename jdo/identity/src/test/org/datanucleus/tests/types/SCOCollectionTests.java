@@ -19,10 +19,13 @@ Contributions
 ***********************************************************************/
 package org.datanucleus.tests.types;
   
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 import javax.jdo.Extent;
 import javax.jdo.JDOHelper;
@@ -1787,6 +1790,100 @@ public class SCOCollectionTests
                 // Get the no of items in the container
                 int container_size=SCOHolderUtilities.getContainerSize(container);
                 Assert.assertTrue(container_class.getName() + " has incorrect number of items (" + container_size + ") : should have been " + NO_OF_ITEMS,container_size == NO_OF_ITEMS);
+            }
+
+            tx.commit();
+        }
+        catch (JDOUserException e2)
+        {
+            LOG.error("Exception in test", e2);
+            Assert.fail("Exception thrown while manipulating " + container_class.getName() + " " + e2.getMessage());
+        }
+        finally
+        {
+            if (tx.isActive())
+            {
+                tx.rollback();
+            }
+
+            pm.close();
+        }
+    }
+
+    /**
+     * Utility for checking that stream(), parallelStream() and spliterator() return the same elements as iterating
+     * the collection. Run it with "datanucleus.cache.collections" set to false so the backing store is used.
+     * @param pmf The PersistenceManager factory
+     * @param container_class The container class e.g Set1
+     * @param item_class_parent The parent element class
+     **/
+    public static void checkStream(PersistenceManagerFactory pmf,
+                                   Class container_class,
+                                   Class item_class_parent)
+    throws Exception
+    {
+        int NO_OF_ITEMS=5;
+        Object container_id=null;
+
+        // Create some data
+        PersistenceManager pm=pmf.getPersistenceManager();
+        Transaction tx=pm.currentTransaction();
+        try
+        {
+            tx.begin();
+            CollectionHolder container = createAndFillContainer(container_class, item_class_parent, NO_OF_ITEMS);
+            pm.makePersistent(container);
+            container_id = JDOHelper.getObjectId(container);
+
+            tx.commit();
+        }
+        catch (JDOUserException e)
+        {
+            LOG.error("Exception in test", e);
+            Assert.fail("Exception thrown while creating " + container_class.getName() + " " + e.getMessage());
+        }
+        finally
+        {
+            if (tx.isActive())
+            {
+                tx.rollback();
+            }
+
+            pm.close();
+        }
+
+        // Retrieve the container and compare iterating its items with streaming them
+        pm = pmf.getPersistenceManager();
+        tx = pm.currentTransaction();
+        try
+        {
+            tx.begin();
+
+            CollectionHolder container=(CollectionHolder) pm.getObjectById(container_id,false);
+            Collection<Object> items = container.getItems();
+
+            List<Object> viaIterator = new ArrayList<>();
+            for (Object item : items)
+            {
+                viaIterator.add(item);
+            }
+            Assert.assertEquals(container_class.getName() + " iterator returned incorrect number of items", NO_OF_ITEMS, viaIterator.size());
+
+            List<Object> viaStream = items.stream().collect(Collectors.toList());
+            List<Object> viaParallelStream = items.parallelStream().collect(Collectors.toList());
+            List<Object> viaSpliterator = StreamSupport.stream(items.spliterator(), false).collect(Collectors.toList());
+            if (items instanceof List)
+            {
+                // Lists have to keep their order
+                Assert.assertEquals(container_class.getName() + " stream() returned different items", viaIterator, viaStream);
+                Assert.assertEquals(container_class.getName() + " parallelStream() returned different items", viaIterator, viaParallelStream);
+                Assert.assertEquals(container_class.getName() + " spliterator() returned different items", viaIterator, viaSpliterator);
+            }
+            else
+            {
+                Assert.assertEquals(container_class.getName() + " stream() returned different items", new HashSet<>(viaIterator), new HashSet<>(viaStream));
+                Assert.assertEquals(container_class.getName() + " parallelStream() returned different items", new HashSet<>(viaIterator), new HashSet<>(viaParallelStream));
+                Assert.assertEquals(container_class.getName() + " spliterator() returned different items", new HashSet<>(viaIterator), new HashSet<>(viaSpliterator));
             }
 
             tx.commit();

@@ -18,6 +18,9 @@ Contributions
 ***********************************************************************/
 package org.datanucleus.tests.types;
 
+import java.util.Properties;
+
+import org.datanucleus.PropertyNames;
 import org.datanucleus.samples.types.container.ContainerItem;
 import org.datanucleus.samples.types.container.ContainerItemChild;
 import org.datanucleus.samples.types.set.Set1;
@@ -427,6 +430,28 @@ public class SetTest extends JDOPersistenceTestCase
         {
             clean(Set3.class);
             clean(Set3Item.class);
+        }
+    }
+
+    /**
+     * Test case to check stream(), parallelStream() and spliterator() when not caching collections.
+     **/
+    public void testNormalStreamWithoutCache()
+    throws Exception
+    {
+        try
+        {
+            Properties userProps = new Properties();
+            userProps.setProperty(PropertyNames.PROPERTY_CACHE_COLLECTIONS, "false");
+            getPMF(userProps);
+
+            SCOCollectionTests.checkStream(pmf, Set1.class, ContainerItem.class);
+        }
+        finally
+        {
+            getPMF(null);
+            clean(Set1.class);
+            clean(ContainerItem.class);
         }
     }
 }
